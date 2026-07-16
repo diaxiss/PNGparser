@@ -1,10 +1,12 @@
 #include <stdlib.h>
 #include <stdio.h>
+#include "filter.h"
+#include "dataStructures.h"
 
 
-unsigned char PaethPredictor(unsigned char a, unsigned char b, unsigned char c){
+uint8_t PaethPredictor(uint8_t a, uint8_t b, uint8_t c){
     int p, pa, pb, pc;
-    p = (int)a+(int)b-(int)c;
+    p = a+b-c;
     pa = abs(p-a);
     pb = abs(p-b);
     pc = abs(p-c);
@@ -14,37 +16,37 @@ unsigned char PaethPredictor(unsigned char a, unsigned char b, unsigned char c){
 }
 
 
-void reconstructScanline(unsigned short filter, unsigned char* decompressed, unsigned int offset, unsigned length, unsigned short bytePerPixel){
+void reconstructScanline(uint8_t filter, uint8_t* decompressed, size_t offset, size_t length, uint8_t bytePerPixel){
     
-    unsigned char left, up, upLeft;
+    uint8_t left, up, upLeft;
 
     switch(filter){
-        case 0:
+        case FILTER_NONE:
             return;
-        case 1:
-            for(int i = 0; i<length; i++){
-                left = i-bytePerPixel < 0 ? 0 : decompressed[offset+i-bytePerPixel];
+        case FILTER_SUB:
+            for(size_t i = 0; i<length; i++){ 
+                left = i < bytePerPixel ? 0 : decompressed[offset+i-bytePerPixel];
                 decompressed[offset+i] += left;
             }
             return;
-        case 2:
-            for(int i = 0; i<length; i++){
+        case FILTER_UP:
+            for(size_t i = 0; i<length; i++){
                 up = offset < length ? 0 : decompressed[offset-(length+1)+i];
                 decompressed[offset+i] += up;
             }
             return;
-        case 3:
-            for(int i = 0; i<length; i++){
-                left = i-bytePerPixel < 0 ? 0 : decompressed[offset+i-bytePerPixel];
+        case FILTER_AVERAGE:
+            for(size_t i = 0; i<length; i++){
+                left = i < bytePerPixel ? 0 : decompressed[offset+i-bytePerPixel];
                 up = offset < length ? 0 : decompressed[offset-(length+1)+i];
                 decompressed[offset+i] += (left+up)/2;
             }
             return;
-        case 4:
-            for (int i = 0; i < length; i++){
-                left = i-bytePerPixel < 0 ? 0 : decompressed[offset+i-bytePerPixel];
+        case FILTER_PAETH:
+            for (size_t i = 0; i < length; i++){
+                left = i < bytePerPixel ? 0 : decompressed[offset+i-bytePerPixel];
                 up = offset < length ? 0 : decompressed[offset-(length+1)+i];
-                upLeft = (offset < length || i-bytePerPixel < 0) ? 0 : decompressed[offset-(length+1)+i-bytePerPixel];
+                upLeft = (offset < length || i < bytePerPixel) ? 0 : decompressed[offset-(length+1)+i-bytePerPixel];
                 decompressed[offset+i] += PaethPredictor(left, up, upLeft);
             }
             return;

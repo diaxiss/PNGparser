@@ -1,22 +1,22 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <zlib.h>
-#include "dataStructures.h"
+#include "utility.h"
 
-unsigned int readBigEndian(const unsigned char* source, unsigned int size){
-    unsigned int result = 0;
-    for (unsigned int i = 0; i < size; i++){
+uint32_t readBigEndian(const uint8_t* source, size_t size){
+    uint32_t result = 0;
+    for (size_t i = 0; i < size; i++){
         result |= ((unsigned int)source[i])<<8*(size-i-1);
     }
     return result;
 }
 
 
-void decompress(PNGImage* image, unsigned char** decompressed, unsigned char** compressed, size_t* compressed_size, unsigned int channels){
+void decompress(PNGImage* image, uint8_t** decompressed, uint8_t** compressed, size_t* compressed_size, uint8_t channels){
 
-    unsigned long decompressed_size = image->height*(1+((image->width*channels*image->sizeOfColor)+7)/8);
+    unsigned long decompressed_size = image->height*(1+((image->width*channels*image->colorDepth)+7)/8);
 
-    *decompressed = (unsigned char*)malloc(decompressed_size);
+    *decompressed = (uint8_t*)malloc(decompressed_size);
 
     if (*decompressed == NULL){
         fprintf(stderr, "Memory allocation for decompressed failed\n");

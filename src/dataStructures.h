@@ -1,26 +1,46 @@
 #ifndef DATASTRUCTURES_H_INCLUDED
 #define DATASTRUCTURES_H_INCLUDED
 
+#include <stdint.h>
+
+typedef enum
+{
+    PNG_GRAYSCALE = 0,
+    PNG_RGB = 2,
+    PNG_INDEXED = 3,
+    PNG_GRAYSCALE_ALPHA = 4,
+    PNG_RGBA = 6
+} PNGColorType;
+
+typedef enum
+{
+    FILTER_NONE = 0,
+    FILTER_SUB = 1,
+    FILTER_UP = 2,
+    FILTER_AVERAGE = 3,
+    FILTER_PAETH = 4
+} PNGFilter;
+
 typedef struct PaletteEntry{
-    unsigned int r;
-    unsigned int g;
-    unsigned int b;
+    uint8_t r;
+    uint8_t g;
+    uint8_t b;
 } PaletteEntry;
 
 typedef struct PNGImage{
     // Header values
-    unsigned int height;
-    unsigned int width;
-    unsigned short sizeOfColor;
-    unsigned short colorType;
-    unsigned short compressionMethod;
-    unsigned short filterMethod;
-    unsigned short enlacementMethod;
+    uint32_t height;
+    uint32_t width;
+    uint8_t colorDepth;
+    uint8_t colorType;
+    uint8_t compressionMethod;
+    uint8_t filterMethod;
+    uint8_t interlaceMethod;
 
     // Palette values
     PaletteEntry* palette;
-    unsigned int paletteSize;
-    unsigned int* paletteAlpha;
+    size_t paletteSize;
+    uint8_t* paletteAlpha;
 } PNGImage;
 
 #endif

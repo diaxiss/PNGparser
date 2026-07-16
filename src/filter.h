@@ -1,9 +1,10 @@
 #ifndef FILTER_H_INCLUDED
 #define FILTER_H_INCLUDED
 
-unsigned char PaethPredictor(unsigned char a, unsigned char b, unsigned char c);
+#include <stdint.h>
 
+uint8_t PaethPredictor(uint8_t a, uint8_t b, uint8_t c);
 
-void reconstructScanline(unsigned short filter, unsigned char* decompressed, int offset, int length, unsigned int bytePerPixel);
+void reconstructScanline(uint8_t filter, uint8_t* decompressed, size_t offset, size_t length, uint8_t bytesPerPixel);
 
 #endif

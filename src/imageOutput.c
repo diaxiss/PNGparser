@@ -1,98 +1,137 @@
 #include <stdlib.h>
-#include <stdio.h>
 #include <math.h>
-#include "dataStructures.h"
+#include "imageOutput.h"
 #include "filter.h"
 
-unsigned int getValueByDepth(unsigned char *row, int pixel, int depth)
-{
+uint32_t getValueByDepth(uint8_t *row, size_t pixel, uint8_t depth){
+
+    if (depth == 16) {
+        size_t byteIndex = pixel * 2;
+        // big endian conversion
+        return ((uint16_t)row[byteIndex] << 8) | row[byteIndex + 1];
+    }
     // index of starting bit for subbyte depths
-    int bitIndex = pixel * depth;
-    int byteIndex = bitIndex / 8;
+    size_t bitIndex = pixel * depth;
+    size_t byteIndex = bitIndex / 8;
     // shift from start of byte
-    int shift = 8 - depth - (bitIndex % 8);
-    // 
+    uint8_t shift = 8 - depth - (bitIndex % 8);
+
     return (row[byteIndex] >> shift) & ((1 << depth)-1);
 
-    // ex. 0xAB42
-    // 1. bitIndex = 0 byteIndex = 0 shift = 6 -> 1010 1011 >> 6 = 0000 0010 & 0000 0011 = 0000 0010 = 2
-    // 2. bitIndex = 2 byteIndex = 0 shift = 4 -> 1010 1011 >> 4 = 0000 1010 & 0000 0011 = 0000 0010 = 2
-    // 3. bitIndex = 4 byteIndex = 0 shift = 2 -> 1010 1011 >> 2 = 0010 1010 & 0000 0011 = 0000 0010 = 2
-    // 4. bitIndex = 6 byteIndex = 0 shift = 0 -> 1010 1011 >> 0 = 1010 1011 & 0000 0011 = 0000 0011 = 3
 }
 
-void outputImagePLTE(FILE* output, PNGImage* image, unsigned int bytePerPixel, unsigned char* decompressed){
-    unsigned int rowBytes = (image->width * image->sizeOfColor + 7) / 8;
-    unsigned int scanline = rowBytes+1;  
-    
-    unsigned char *row;
-    unsigned short filter;
-    unsigned int index;
+void writeSample(FILE *output, uint16_t sample, uint8_t depth){
+    if (depth == 16) {
+        uint8_t bytes[2] = {
+            sample >> 8,
+            sample & 0xFF
+        };
+        fwrite(bytes, 2, 1, output);
+    } else {
+        uint8_t b = sample;
+        fwrite(&b, 1, 1, output);
+    }
+}
 
-    for (int i = 0; i < image->height; i++){
+void outputImagePLTE(FILE* output, PNGImage* image, uint8_t bytesPerPixel, uint8_t* decompressed){
+
+    size_t rowBytes = (image->width * image->colorDepth + 7) / 8;
+    size_t scanline = rowBytes+1;
+    
+    uint8_t* row;
+    uint8_t filter;
+    size_t index;
+
+    for (uint32_t i = 0; i < image->height; i++){
 
         filter = decompressed[i*scanline];
-        reconstructScanline(filter, decompressed, i*scanline+1, rowBytes, bytePerPixel);
+        reconstructScanline(filter, decompressed, i*scanline+1, rowBytes, bytesPerPixel);
         
         row = decompressed + i*scanline + 1;
         
-        for (int j = 0; j < image->width; j++){
+        for (uint32_t j = 0; j < image->width; j++){
             
-            index = getValueByDepth(row, j, image->sizeOfColor);
+            index = getValueByDepth(row, j, image->colorDepth);
             
             if (index >= image->paletteSize){
                 fprintf(stderr, "Palette index out of range\n");
                 exit(EXIT_FAILURE);
             }
 
-            fputc(image->palette[index].r, output);
-            fputc(image->palette[index].g, output);
-            fputc(image->palette[index].b, output);
-            fputc(image->paletteAlpha[index], output);
+            fwrite(&image->palette[index].r, 1, 1, output);
+            fwrite(&image->palette[index].g, 1, 1, output);
+            fwrite(&image->palette[index].b, 1, 1, output);
+            fwrite(&image->paletteAlpha[index], 1, 1, output);
         }
     }
-    fclose(output);
 }
 
-void outputImageTrue(FILE* output, PNGImage* image, unsigned int bytePerPixel, unsigned char* decompressed){
+void outputImageTrue(FILE* output, PNGImage* image, uint8_t bytesPerPixel, uint8_t* decompressed){
 
-    unsigned int scanline = image->width*bytePerPixel+1;
+    uint8_t filter;
+    size_t offset;
+    uint16_t r,g,b,a;
 
-    unsigned short filter;
-    unsigned int offset;
+    size_t scanline = image->width*bytesPerPixel+1;
+
+    for (uint32_t i = 0; i < image->height; i++){
+
+        filter = decompressed[scanline*i];
+        reconstructScanline(filter, decompressed, i*scanline+1, scanline-1, bytesPerPixel);
+        
+        for (uint32_t j = 0; j < image->width; j++){
+            offset = scanline*i+1+j*bytesPerPixel;
+
+            r = getValueByDepth(decompressed+offset, 0, image->colorDepth);
+            writeSample(output, r, image->colorDepth);
+            g = getValueByDepth(decompressed+offset, 1, image->colorDepth);
+            writeSample(output, g, image->colorDepth);
+            b = getValueByDepth(decompressed+offset, 2, image->colorDepth);
+            writeSample(output, b, image->colorDepth);
+            if (image->colorType == PNG_RGBA){
+                a = getValueByDepth(decompressed+offset, 3, image->colorDepth);
+                writeSample(output, a, image->colorDepth);
+            }
+        }
+    }
+}
+
+void outputImageGrayscale(FILE* output, PNGImage* image, uint8_t bytesPerPixel, uint8_t* decompressed){
+
+    uint8_t filter;
+    uint8_t* row;
+    uint16_t value;
+
+    size_t scanline = (1+image->width*bytesPerPixel);
+
+    /*
     unsigned short r,g,b,a;
+    // this line is set only if the grayscale image doesn't have an alpha channel
+    a = (1u << image->colorDepth)-1;
+    */
 
-    for (int i = 0; i < image->height; i++){
-
+    for(uint32_t i = 0; i< image->height; i++){
         filter = decompressed[scanline*i];
-        reconstructScanline(filter, decompressed, i*scanline+1, scanline-1, bytePerPixel);
-        for (int j = 0; j < image->width; j++){
-            offset = scanline*i+1+j*bytePerPixel;
-            fwrite(decompressed+offset, 1, bytePerPixel, output);
-        }
-    }
-}
-
-void outputImageGrayscale(FILE* output, PNGImage* image, unsigned int bytePerPixel, unsigned char* decompressed){
-
-    int scanline = (1+image->width*bytePerPixel);
-    unsigned short filter, value;
-
-    unsigned char* row;
-
-    for(int i = 0; i< image->height; i++){
-        filter = decompressed[scanline*i];
-        reconstructScanline(filter, decompressed, scanline*i+1, scanline-1, bytePerPixel);
+        reconstructScanline(filter, decompressed, scanline*i+1, scanline-1, bytesPerPixel);
         
         row = decompressed + scanline*i+1;
-        for (int j = 0; j<image->width; j++){
-            value = getValueByDepth(row, j, image->sizeOfColor);
-            fwrite(&value, bytePerPixel, 1, output);
+        for (uint32_t j = 0; j<image->width; j++){
+            // single grayscale value: can be outputed as RGB by repeating the value 3 times
+            value = getValueByDepth(row, j, image->colorDepth);
+            writeSample(output, value, image->colorDepth);       
+            /*
+            // can be outputed as RGB instead by repeating the value
+            r = g = b = value;
+            writeSample(output, r, image->colorDepth)            
+            writeSample(output, g, image->colorDepth)            
+            writeSample(output, b, image->colorDepth)            
+            */
         }
     }
 }
 
-void outputImage(PNGImage* image, unsigned short channels, unsigned int bytePerPixel, unsigned char* decompressed){
+void outputImage(PNGImage* image, uint8_t channels, uint8_t bytesPerPixel, uint8_t* decompressed){
+
     FILE* output = fopen("./output/result.pam", "wb");
 
     if (output == NULL){
@@ -100,27 +139,27 @@ void outputImage(PNGImage* image, unsigned short channels, unsigned int bytePerP
         exit(EXIT_FAILURE);
     }
 
-    fprintf(output, "P7\nWIDTH %d\nHEIGHT %d\nDEPTH %u\nMAXVAL %.0f\n", image->width, image->height, channels, pow(2, image->sizeOfColor)-1);
+    fprintf(output, "P7\nWIDTH %d\nHEIGHT %d\nDEPTH %u\nMAXVAL %u\n", image->width, image->height, channels, (1u << image->colorDepth)-1);
     switch(image->colorType){
-        case 0:
+        case PNG_GRAYSCALE:
             fprintf(output, "TUPLTYPE GRAYSCALE\nENDHDR\n");
-            outputImageGrayscale(output, image, bytePerPixel, decompressed);
+            outputImageGrayscale(output, image, bytesPerPixel, decompressed);
             break;
-        case 2:
+        case PNG_RGB:
             fprintf(output, "TUPLTYPE RGB\nENDHDR\n");
-            outputImageTrue(output, image, bytePerPixel, decompressed);
+            outputImageTrue(output, image, bytesPerPixel, decompressed);
             break;
-        case 3:
+        case PNG_INDEXED:
             fprintf(output, "TUPLTYPE RGB_ALPHA\nENDHDR\n");
-            outputImagePLTE(output, image, bytePerPixel, decompressed);
+            outputImagePLTE(output, image, bytesPerPixel, decompressed);
             break;
-        case 4:
+        case PNG_GRAYSCALE_ALPHA:
             fprintf(stderr, "Grayscale palette images not yet supported.\n");
             exit(EXIT_FAILURE);
             break;
-        case 6:
+        case PNG_RGBA:
             fprintf(output, "TUPLTYPE RGB_ALPHA\nENDHDR\n");
-            outputImageTrue(output, image, bytePerPixel, decompressed);
+            outputImageTrue(output, image, bytesPerPixel, decompressed);
             break;
     }
     fclose(output);
